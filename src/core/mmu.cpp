@@ -1,11 +1,19 @@
 #include "core/mmu.h"
 
+#include <utility>
+
 namespace gb {
 
 void Mmu::loadRom(const std::vector<std::uint8_t>& rom) { rom_ = rom; }
 
+void Mmu::insertCartridge(Cartridge cart) { cart_ = std::move(cart); }
+
 std::uint8_t Mmu::read(std::uint16_t addr) const {
     if (addr < 0x8000) {
+        if (cart_) {
+            return cart_->read(addr);  // ROM through mapper (MBC1 bank switching)
+        }
+
         // ROM: out-of-range reads return 0xFF (open bus)
         return addr < rom_.size() ? rom_[addr] : 0xFF;
     }
@@ -15,6 +23,9 @@ std::uint8_t Mmu::read(std::uint16_t addr) const {
     }
 
     if (addr < 0xC000) {
+        if (cart_) {
+            return cart_->read(addr);  // external RAM live on cartridge
+        }
         return extRam_[addr - 0xA000];
     }
 
@@ -49,6 +60,9 @@ std::uint8_t Mmu::read(std::uint16_t addr) const {
 
 void Mmu::write(std::uint16_t addr, std::uint8_t value) {
     if (addr < 0x8000) {
+        if (cart_) {
+            cart_->write(addr, value);  // not stored: MBC1 register command
+        }
         // ROM: read only, ignored write
         return;
     }
@@ -59,6 +73,10 @@ void Mmu::write(std::uint16_t addr, std::uint8_t value) {
     }
 
     if (addr < 0xC000) {
+        if (cart_) {
+            cart_->write(addr, value);
+            return;
+        }
         extRam_[addr - 0xA000] = value;
         return;
     }
