@@ -2,7 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <vector>
+
+#include "core/cartridge.h"
 
 using gb::Mmu;
 
@@ -87,4 +90,41 @@ TEST(Mmu, Write16WrapsAroundAt0xFFFF) {
     mmu.write16(0xFFFF, 0xBEEF);
     EXPECT_EQ(mmu.read(0xFFFF), 0xEF);
     EXPECT_EQ(mmu.read(0x0000), 0x00);
+}
+
+namespace {
+
+// MBC1 + RAM, 128 KiB ROM (8 banks), 8 KiB RAM
+// First byte of each bank = bank number
+gb::Cartridge makeMbc1Cartridge() {
+    std::vector<std::uint8_t> rom(0x20000, 0x00);
+    rom[0x0147] = 0x02;  // MBC1 + RAM
+    rom[0x0148] = 0x02;  // 128 KiB
+    rom[0x0149] = 0x02;  // 8 KiB RAM
+    for (std::size_t bank = 0; bank < 8; ++bank) {
+        rom[bank * 0x4000] = static_cast<std::uint8_t>(bank);
+    }
+    return gb::Cartridge(rom);
+}
+
+}  // namespace
+
+TEST(Mmu, RomReadsAndBankWritesGoThroughCartridge) {
+    Mmu mmu;
+    mmu.insertCartridge(makeMbc1Cartridge());
+    EXPECT_EQ(mmu.read(0x4000), 1);
+
+    mmu.write(0x2000, 0x03);  // ROM write = MBC1 command
+    EXPECT_EQ(mmu.read(0x4000), 3);
+}
+
+TEST(Mmu, ExternalRamGoesThroughCartridge) {
+    Mmu mmu;
+    mmu.insertCartridge(makeMbc1Cartridge());
+    mmu.write(0xA000, 0x5A);
+    EXPECT_EQ(mmu.read(0xA000), 0xFF);  // cartridge RAM disabled
+
+    mmu.write(0x0000, 0x0A);  // enable RAM through MMU
+    mmu.write(0xA000, 0x5A);
+    EXPECT_EQ(mmu.read(0xA000), 0x5A);
 }

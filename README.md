@@ -5,7 +5,7 @@
 A Game Boy emulator written in C++17
 
 - CPU (SM83): All 501 instructions, interrupts
-- 64 KiB memory map, cartridge header parsing
+- 64 KiB memory map, cartridge header parsing, MBC1 bank switching
 - GoogleTest unit tests, platform-independent core library
 
 ## Build and test
